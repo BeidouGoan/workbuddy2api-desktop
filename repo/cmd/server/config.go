@@ -424,6 +424,11 @@ type Config struct {
 		// 翻倍、客户端首字被探测轮整段拖住（issue #396）。关掉后不探测不检索不注入，
 		// 直接按普通对话跑，模型靠自身知识回答。热生效（livecfg 快照，取反成 WebSearchOff）。
 		HostedWebSearchEnabled bool `json:"hosted_web_search_enabled"`
+		// ToolOnlyEnabled 安全续写救援（模型刚看完工具结果只写一句就 stop 时，补发一次
+		// 只采纳 tool_calls 的续写）的总开关，缺省 true，面板/配置保存后经 livecfg 热生效。
+		// 关后行为回到「模型说停就停」；声明了 SendToUser 这类显式外发工具的 Agent 会话
+		// 即使开启也会自动豁免（见 server.bodyDeclaresUserDeliveryTool）。
+		ToolOnlyEnabled bool `json:"toolonly_enabled"`
 
 		// BusyRetry 6020/6021 渠道排队时，先在网关内按上游 retry_after 等一轮再试一次，
 		// 避免把「等 40 秒就好」的排队当成不可重试错误甩给客户端（默认 true）。
@@ -610,6 +615,12 @@ type Config struct {
 		// 不按到期时间排序、与批次金额无关（issue #101 对齐实现口径）。
 		// 关闭后完全不使用到期信息选号。
 		PreferExpiring bool `json:"prefer_expiring"`
+		// ExpiringTodayFirst 今日到期积分优先清仓（硬路由，默认 false，热生效）。
+		// 开启后选号在可用候选里硬选「今日到期批次最早」的账号，把今天即将过期的
+		// 积分先烧掉；该账号今日桶扣完后切下一个今日到期账号，全部烧完后回退既有
+		// 加权/策略路由。硬路由期间临时忽略保留积分/积分保底（允许烧穿）并绕过
+		// 会话粘性；禁用/暂停/冷却/模型规则/在途上限/当日积分预算仍然生效。
+		ExpiringTodayFirst bool `json:"expiring_today_first"`
 		// ExpiringSoon 快过期积分窗口（如 "720h"=30天）：签到/余额刷新时，到期时间在
 		// 此窗口内的批次令账号命中上述加权；窗口开大 → 命中账号变多、
 		// 偏好被稀释。空/0 = 禁用该加权门槛。
@@ -1044,6 +1055,7 @@ func Default() *Config {
 	c.Features.NarrationEnabled = true
 	// 托管 web_search 缺省开启（Claude Code / Codex 的联网能力靠它）；嫌探测轮太贵的可关（#396）。
 	c.Features.HostedWebSearchEnabled = true
+	c.Features.ToolOnlyEnabled = true
 	// 加号绑定号池出口缺省开启：登录也走代理，落盘后钉成该号的固定绑定。
 	// 显式 false 回到「登录直连」，供出口不支持登录域名的部署（如只放行 workbuddy.cn
 	// 的线路登录 codebuddy.ai 站点会 503）按需关掉。
@@ -1448,6 +1460,11 @@ func applyEnv(c *Config) {
 			c.Pool.PreferExpiring = b
 		}
 	}
+	if v := os.Getenv("WB2A_EXPIRING_TODAY_FIRST"); v != "" {
+		if b, err := strconv.ParseBool(v); err == nil {
+			c.Pool.ExpiringTodayFirst = b
+		}
+	}
 }
 
 // EnvironmentManagedFields 列出被启动环境变量覆盖的配置字段路径（**值不回传**——
@@ -1475,6 +1492,7 @@ func (c *Config) EnvironmentManagedFields() []string {
 		{"WB2A_THINKING_CLIENT_PRIORITY", "thinking.client_priority", "bool"},
 		{"WB2A_THINKING_OVERRIDE_SCOPE", "thinking.override_scope", ""},
 		{"WB2A_EXPIRING_SOON", "pool.expiring_soon", ""}, {"WB2A_PREFER_EXPIRING", "pool.prefer_expiring", "bool"},
+		{"WB2A_EXPIRING_TODAY_FIRST", "pool.expiring_today_first", "bool"},
 		{"WB2A_SCHEDULE_JITTER_MINUTES", "schedule.jitter_minutes", "int"},
 		{"WB2A_SCHEDULE_ACCOUNT_SPREAD_MINUTES", "schedule.account_spread_minutes", "int"},
 		{"WB2A_SCHEDULE_ACCOUNT_SPREAD_MIN_GAP_SECONDS", "schedule.account_spread_min_gap_seconds", "int"},
