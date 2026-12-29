@@ -1496,6 +1496,8 @@ $('btnActivityAll').onclick = async () => {
 /* 导出账号（issue #287）：走 fetch+blob 而不是 location.href——设了 api_key 时裸跳转
    带不上 Authorization 头，只会拿到 401。 */
 $('btnAccExport').onclick = async () => {
+  // 凭证转储（含 access/refresh token）：防手滑，先确认再导（issue #458）。
+  if (!confirm('将导出各账号的 access_token 与 refresh_token 明文，确认继续？')) return;
   const btn = $('btnAccExport');
   btn.disabled = true;
   try {
@@ -2918,6 +2920,7 @@ const CFG_MAP = {
   session_change_threshold_percent: ['session_sticky', 'change_threshold_percent'],
   timeout_seconds: ['upstream', 'timeout_seconds'], header_timeout_seconds: ['upstream', 'header_timeout_seconds'],
   idle_timeout_seconds: ['upstream', 'idle_timeout_seconds'], user_agent: ['upstream', 'user_agent'],
+  client_platform: ['upstream', 'client_platform'],
   // 设备令牌（X-Device-Token）供给与 #441 长度上限：均在 upstream 段，保存即热生效。
   device_token_max_len: ['upstream', 'device_token_max_len'],
   device_token_file: ['upstream', 'device_token_file'], device_token_intl: ['upstream', 'device_token_intl'],
@@ -2961,7 +2964,7 @@ const CFG_MAP = {
  *
  * update_proxy / update_mirror 也是覆盖型（后端空串 = 直连/不设代理，issue #399）。
  */
-const CLEARABLE_CFG = new Set(['user_agent', 'prompt_file', 'cn_chat_base', 'cn_billing_base', 'global_chat_base', 'global_billing_base', 'models_bare_realm', 'update_proxy', 'update_mirror', 'device_token_file', 'device_token_sdk_dir', 'device_token_node']);
+const CLEARABLE_CFG = new Set(['user_agent', 'prompt_file', 'cn_chat_base', 'cn_billing_base', 'global_chat_base', 'global_billing_base', 'models_bare_realm', 'client_platform', 'update_proxy', 'update_mirror', 'device_token_file', 'device_token_sdk_dir', 'device_token_node']);
 
 function dig(obj, path) { return path.reduce((o, k) => (o == null ? undefined : o[k]), obj); }
 function put(obj, path, val) {
